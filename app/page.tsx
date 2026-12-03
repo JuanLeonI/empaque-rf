@@ -34,6 +34,10 @@ export default function LoginPage() {
         const rol = data.user.rol;
         if (rol === 'ADMIN') {
           router.push('/admin');
+        } else if (rol === 'SUBADMIN_PRELIMINAR') {
+          router.push('/preliminar-admin');
+        } else if (rol === 'INSPECTOR_PRELIMINAR') {
+          router.push(`/preliminar?id=${data.user.id}`);
         } else if (rol === 'INSPECTOR_TEMP') {
           router.push('/temperatura');
         } else {
@@ -75,7 +79,7 @@ export default function LoginPage() {
 
         <form onSubmit={handleLogin} className="space-y-4 text-xs font-semibold">
           <div>
-            <label className="text-slate-700 block mb-1 font-bold">ID de Empleado (001, 002, 003, 004, 100)</label>
+            <label className="text-slate-700 block mb-1 font-bold">ID de Empleado (001–006, 100, 200)</label>
             <div className="relative">
               <User className="w-4 h-4 text-slate-500 absolute left-3 top-3.5 z-10" />
               <input 

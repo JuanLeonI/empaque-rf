@@ -1,7 +1,8 @@
 "use client";
 import React, { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { ClipboardList, LogOut, RefreshCcw, Thermometer, Layers, Maximize2, Plus, Trash2 } from 'lucide-react';
+import GuardiaSesion from '@/components/GuardiaSesion';
+import { LogOut, RefreshCcw, Thermometer, Layers, Maximize2, Plus, Trash2 } from 'lucide-react';
 
 interface Inspeccion {
   id: number;
@@ -208,29 +209,14 @@ export default function InspectorPage() {
   const router = useRouter();
 
   const [inspectorIdLogueado, setInspectorIdLogueado] = useState<string>("001");
-  const [isMounted, setIsMounted] = useState<boolean>(false);
   const [inspecciones, setInspecciones] = useState<Inspeccion[]>([]);
   const [loading, setLoading] = useState(true);
   const [notificacion, setNotificacion] = useState<{ tipo: 'exito' | 'error'; mensaje: string } | null>(null);
 
-  useEffect(() => {
-    setIsMounted(true);
-    const params = new URLSearchParams(window.location.search);
-    const idUrl = params.get('id') || params.get('inspector');
-    
-    if (idUrl) {
-      localStorage.setItem('inspector_id_activo', idUrl);
-      setInspectorIdLogueado(idUrl);
-    } else {
-      const idGuardado = localStorage.getItem('inspector_id_activo') || "001";
-      setInspectorIdLogueado(idGuardado);
-    }
-  }, []);
-
-  const mostrarAlerta = (mensaje: string, tipo: 'exito' | 'error' = 'exito') => {
+  const mostrarAlerta = useCallback((mensaje: string, tipo: 'exito' | 'error' = 'exito') => {
     setNotificacion({ mensaje, tipo });
     setTimeout(() => { setNotificacion(null); }, 3000);
-  };
+  }, []);
 
   const [formInsp, setFormInsp] = useState({
     fecha: '',
@@ -305,17 +291,23 @@ export default function InspectorPage() {
   }, []);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const idUrl = params.get('id') || params.get('inspector');
+
     const hoy = new Date();
     setFormInsp(prev => ({
       ...prev,
-      fecha: hoy.toISOString().split('T')[0],
-      hora: hoy.toTimeString().split(' ')[0].substring(0, 5),
-      inspector_id: inspectorIdLogueado
+      fecha: prev.fecha || hoy.toISOString().split('T')[0],
+      hora: prev.hora || hoy.toTimeString().split(' ')[0].substring(0, 5),
+      inspector_id: idUrl || prev.inspector_id
     }));
-    fetchData();
-  }, [fetchData, inspectorIdLogueado]);
 
-  if (!isMounted) return null;
+    if (idUrl) {
+      setInspectorIdLogueado(idUrl);
+    }
+
+    fetchData();
+  }, [fetchData]);
 
   const handleProductoChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const prod = e.target.value;
@@ -328,7 +320,7 @@ export default function InspectorPage() {
     const config = CATALOGO_PRODUCTOS[prod] || CATALOGO_PRODUCTOS["Zucchini"];
     const primeraEtapa = config.etapas[0];
     const listaTamanos = TAMAÑOS_POR_PRODUCTO[prod] || ["FANCY", "MEDIUM"];
-    
+
     const nuevoTamanosObj: Record<string, number> = {};
     listaTamanos.forEach((t) => {
       nuevoTamanosObj[t] = 0;
@@ -510,7 +502,7 @@ export default function InspectorPage() {
       : 'NINGUNO';
 
     const valorTempNum = Number(formInsp.temperatura) || 0;
-    
+
     const tipoBolsaFinal = formInsp.tipo_bolsa_opcion === 'Variado'
       ? `Variado: ${formInsp.tipo_bolsa_detalle.trim() || 'No especificado'}`
       : formInsp.tipo_bolsa_opcion;
@@ -558,7 +550,7 @@ export default function InspectorPage() {
   };
 
   const obtenerNombreInspectora = (id: string) => {
-    switch(id) {
+    switch (id) {
       case '001': return 'Rubí (001)';
       case '002': return 'Martha (002)';
       case '003': return 'Mónica (003)';
@@ -574,399 +566,410 @@ export default function InspectorPage() {
   const tamanosDisponibles = TAMAÑOS_POR_PRODUCTO[formInsp.producto] || [];
 
   return (
-    <div className="max-w-6xl mx-auto p-4 md:p-6 bg-slate-100 min-h-screen text-slate-800 space-y-6">
-      
-      {notificacion && (
-        <div className="fixed top-6 left-1/2 transform -translate-x-1/2 z-50">
-          <div className={`px-5 py-3 rounded-xl shadow-2xl border text-xs font-bold flex items-center gap-2.5 transition animate-fade-in ${
-            notificacion.tipo === 'exito' ? 'bg-emerald-50 border-emerald-300 text-emerald-900' : 'bg-red-50 border-red-300 text-red-900'
-          }`}>
-            <span>{notificacion.tipo === 'exito' ? '✅' : '⚠️'}</span>
-            <span>{notificacion.mensaje}</span>
-          </div>
-        </div>
-      )}
+    <GuardiaSesion
+      rolesPermitidos={['ADMIN', 'SUBADMIN_INSPECCION', 'INSPECTOR_EMPAQUE', 'INSPECTOR_GENERAL']}
+      onAutorizado={(u) => {
+        const params = new URLSearchParams(window.location.search);
+        const idUrl = params.get('id') || params.get('inspector');
+        const idEfectivo = idUrl && u.rol === 'ADMIN' ? idUrl : u.id;
+        setInspectorIdLogueado(idEfectivo);
+        setFormInsp(prev => ({ ...prev, inspector_id: idEfectivo }));
+      }}
+    >
+      <div className="max-w-6xl mx-auto p-4 md:p-6 bg-slate-100 min-h-screen text-slate-800 space-y-6">
 
-      {/* CABECERA INSPECTOR CON LOGO */}
-      <div className="flex justify-between items-center bg-white p-4 rounded-2xl shadow-sm border">
-        <div className="flex items-center gap-3">
-          <img src="/logo.png" alt="Logo Rico Farms" className="h-11 w-auto object-contain rounded-lg" />
-          <div>
-            <h1 className="font-black text-base text-slate-900">Panel de Inspección — Rico Farms</h1>
-            <p className="text-xs text-slate-500">Sesión activa: <span className="font-bold text-emerald-700">{nombreInspectoraActual}</span></p>
+        {notificacion && (
+          <div className="fixed top-6 left-1/2 transform -translate-x-1/2 z-50">
+            <div className={`px-5 py-3 rounded-xl shadow-2xl border text-xs font-bold flex items-center gap-2.5 transition animate-fade-in ${
+              notificacion.tipo === 'exito' ? 'bg-emerald-50 border-emerald-300 text-emerald-900' : 'bg-red-50 border-red-300 text-red-900'
+            }`}>
+              <span>{notificacion.tipo === 'exito' ? '✅' : '⚠️'}</span>
+              <span>{notificacion.mensaje}</span>
+            </div>
           </div>
-        </div>
-        <div className="flex gap-2">
-          <button onClick={fetchData} className="flex items-center gap-1.5 text-xs bg-slate-100 hover:bg-slate-200 px-3 py-2 rounded-xl font-semibold transition cursor-pointer">
-            <RefreshCcw className="w-4 h-4" /> Actualizar
-          </button>
-          <button onClick={() => { localStorage.removeItem('inspector_id_activo'); router.push('/'); }} className="flex items-center gap-1.5 text-xs bg-red-50 text-red-600 hover:bg-red-100 px-3 py-2 rounded-xl font-semibold transition cursor-pointer">
-            <LogOut className="w-4 h-4" /> Salir
-          </button>
-        </div>
-      </div>
+        )}
 
-      <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-4">
-        <div className="flex justify-between items-center border-b pb-3">
-          <h2 className="font-black text-sm text-slate-900 uppercase">NUEVA INSPECCIÓN DE CAMPO</h2>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-slate-500">Inspectora ID:</span>
-            <input 
-              type="text" 
-              disabled 
-              value={nombreInspectoraActual} 
-              className="bg-emerald-50 text-emerald-800 font-black text-xs px-3 py-1.5 rounded-xl border border-emerald-200 cursor-not-allowed" 
-            />
+        {/* CABECERA INSPECTOR CON LOGO */}
+        <div className="flex justify-between items-center bg-white p-4 rounded-2xl shadow-sm border">
+          <div className="flex items-center gap-3">
+            <img src="/logo.png" alt="Logo Rico Farms" className="h-11 w-auto object-contain rounded-lg" />
+            <div>
+              <h1 className="font-black text-base text-slate-900">Panel de Inspección — Rico Farms</h1>
+              <p className="text-xs text-slate-500">Sesión activa: <span className="font-bold text-emerald-700">{nombreInspectoraActual}</span></p>
+            </div>
+          </div>
+          <div className="flex gap-2">
+            <button onClick={fetchData} className="flex items-center gap-1.5 text-xs bg-slate-100 hover:bg-slate-200 px-3 py-2 rounded-xl font-semibold transition cursor-pointer">
+              <RefreshCcw className="w-4 h-4" /> Actualizar
+            </button>
+            <button onClick={() => { localStorage.removeItem('inspector_id_activo'); localStorage.removeItem('usuario_id'); router.push('/'); }} className="flex items-center gap-1.5 text-xs bg-red-50 text-red-600 hover:bg-red-100 px-3 py-2 rounded-xl font-semibold transition cursor-pointer">
+              <LogOut className="w-4 h-4" /> Salir
+            </button>
           </div>
         </div>
 
-        <form onSubmit={handleSubmitInsp} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-slate-50 p-3 rounded-xl border">
-            <div>
-              <label className="text-slate-600 block mb-1 text-xs">Fecha</label>
-              <input type="date" value={formInsp.fecha} onChange={e => setFormInsp({...formInsp, fecha: e.target.value})} required className="w-full border p-2 rounded-xl bg-white font-bold text-xs" />
-            </div>
-            <div>
-              <label className="text-slate-600 block mb-1 text-xs">Hora</label>
-              <input type="time" value={formInsp.hora} onChange={e => setFormInsp({...formInsp, hora: e.target.value})} required className="w-full border p-2 rounded-xl bg-white font-bold text-xs" />
-            </div>
-            <div>
-              <label className="text-slate-600 block mb-1 text-xs font-bold text-cyan-800 flex items-center gap-1">
-                <Thermometer className="w-3.5 h-3.5 text-cyan-600" /> Temp (°C)
-              </label>
-              <input type="number" step="0.1" name="temperatura" value={formInsp.temperatura} onChange={handleInspChange} required placeholder="Ej. 11.5" className="w-full border p-2 rounded-xl bg-cyan-50 font-black text-cyan-900 text-xs" />
-            </div>
-            <div>
-              <label className="text-slate-600 block mb-1 text-xs font-bold text-slate-800">Peso ({formInsp.peso_unidad})</label>
-              <input type="number" step="0.01" name="peso" value={formInsp.peso} onChange={handleInspChange} required placeholder="Ej. 22.87" className="w-full border p-2 rounded-xl bg-white font-bold text-xs" />
+        <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-4">
+          <div className="flex justify-between items-center border-b pb-3">
+            <h2 className="font-black text-sm text-slate-900 uppercase">NUEVA INSPECCIÓN DE CAMPO</h2>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold text-slate-500">Inspectora ID:</span>
+              <input
+                type="text"
+                disabled
+                value={nombreInspectoraActual}
+                className="bg-emerald-50 text-emerald-800 font-black text-xs px-3 py-1.5 rounded-xl border border-emerald-200 cursor-not-allowed"
+              />
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="text-slate-600 block mb-1 text-xs">Número de Empacador (1 al 19)</label>
-              <select value={formInsp.empacador_num} onChange={handleEmpacadorChange} required className="w-full border p-2.5 rounded-xl bg-white font-bold text-xs">
-                <option value="">-- Selecciona Empacador --</option>
-                {Object.keys(CAT_EMPACADORES).map(num => (
-                  <option key={num} value={num}>Empacador #{num} - {CAT_EMPACADORES[Number(num)]}</option>
-                ))}
-              </select>
-            </div>
-            <div className="bg-emerald-50/50 p-3 rounded-xl border border-emerald-200 flex items-center justify-between">
+          <form onSubmit={handleSubmitInsp} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-slate-50 p-3 rounded-xl border">
               <div>
-                <span className="text-[10px] text-slate-500 block uppercase font-bold">Empacador Asignado:</span>
-                <span className="font-black text-emerald-700 text-xs">{formInsp.empacador_nombre || 'N/D'}</span>
+                <label className="text-slate-600 block mb-1 text-xs">Fecha</label>
+                <input type="date" value={formInsp.fecha} onChange={e => setFormInsp({...formInsp, fecha: e.target.value})} required className="w-full border p-2 rounded-xl bg-white font-bold text-xs" />
               </div>
               <div>
-                <label className="text-slate-600 block mb-1 text-[10px]">¿Lleva Etiqueta?</label>
-                <select value={formInsp.con_etiqueta ? "true" : "false"} onChange={e => setFormInsp({...formInsp, con_etiqueta: e.target.value === "true"})} className="border p-1.5 rounded-lg bg-white font-bold text-xs">
-                  <option value="true">C/E</option>
-                  <option value="false">S/E</option>
-                </select>
+                <label className="text-slate-600 block mb-1 text-xs">Hora</label>
+                <input type="time" value={formInsp.hora} onChange={e => setFormInsp({...formInsp, hora: e.target.value})} required className="w-full border p-2 rounded-xl bg-white font-bold text-xs" />
               </div>
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-slate-600 block mb-1 text-xs font-bold">Tipo de Empaque (Bolsa)</label>
-              <select 
-                name="tipo_bolsa_opcion" 
-                value={formInsp.tipo_bolsa_opcion} 
-                onChange={handleInspChange} 
-                className="w-full border p-2.5 rounded-xl bg-white font-bold text-xs"
-              >
-                <option value="Con Bolsa (C/B)">Con Bolsa (C/B)</option>
-                <option value="Sin Bolsa (S/B)">Sin Bolsa (S/B)</option>
-                <option value="Variado">Variado (Especificar)</option>
-              </select>
-              {formInsp.tipo_bolsa_opcion === 'Variado' && (
-                <input 
-                  type="text" 
-                  name="tipo_bolsa_detalle"
-                  placeholder="Ej. 10 con bolsa, 5 sin bolsa..." 
-                  value={formInsp.tipo_bolsa_detalle} 
-                  onChange={handleInspChange} 
-                  className="w-full border p-2 rounded-xl bg-amber-50 font-bold text-xs border-amber-300 mt-1" 
-                />
-              )}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="text-slate-600 block mb-1 text-xs">Producto</label>
-              <select value={formInsp.producto} onChange={handleProductoChange} required className="w-full border p-2.5 rounded-xl bg-white font-bold text-xs">
-                <option value="">-- Selecciona Producto --</option>
-                {Object.keys(CATALOGO_PRODUCTOS).map(prod => (
-                  <option key={prod} value={prod}>{prod}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="text-slate-600 block mb-1 text-xs">Variedad</label>
-              <select value={formInsp.variedad} onChange={e => setFormInsp({...formInsp, variedad: e.target.value})} className="w-full border p-2.5 rounded-xl bg-white font-bold text-xs">
-                {configActual.variedades.map(v => (
-                  <option key={v} value={v}>{v}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="text-slate-600 block mb-1 text-xs">Marca de Empaque</label>
-              <select value={formInsp.empaque} onChange={e => setFormInsp({...formInsp, empaque: e.target.value})} className="w-full border p-2.5 rounded-xl bg-white font-bold text-xs">
-                {configActual.empaques.map(emp => (
-                  <option key={emp} value={emp}>{emp}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 p-3 rounded-xl border">
-            <div>
-              <label className="text-slate-700 block mb-1 text-xs font-bold">Etapa</label>
-              <select value={formInsp.etapaSeleccionada} onChange={handleEtapaChange} className="w-full border p-2.5 rounded-xl bg-white font-bold text-xs">
-                {configActual.etapas.map(et => (
-                  <option key={et.nombre} value={et.nombre}>{et.nombre}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="text-slate-700 block mb-1 text-xs font-bold">Cuadro</label>
-              <select value={formInsp.cuadroSeleccionado} onChange={e => setFormInsp({...formInsp, cuadroSeleccionado: e.target.value})} className="w-full border p-2.5 rounded-xl bg-white font-bold text-xs">
-                {etapaActualObj.cuadros.map(cuadro => (
-                  <option key={cuadro} value={cuadro}>Cuadro: {cuadro}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="text-slate-700 block mb-1 text-xs font-bold">Calidad Global</label>
-              <select name="calidad_global" value={formInsp.calidad_global} onChange={handleInspChange} className="w-full border p-2.5 rounded-xl bg-white font-bold text-xs text-emerald-800">
-                <option value="Primera (Limpia)">Primera (Limpia)</option>
-                <option value="Primera con defectos menores">Primera con defectos menores</option>
-                <option value="Segunda">Segunda</option>
-                <option value="Rechazo">Rechazo</option>
-              </select>
-            </div>
-          </div>
-
-          {formInsp.producto && (
-            <div className="bg-slate-50 p-3 rounded-xl border space-y-2">
-              <div className="font-bold text-slate-800 flex items-center gap-1.5 text-xs">
-                <Maximize2 className="w-3.5 h-3.5 text-emerald-600" /> Desglose de Tamaños / Calibres (PZ)
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                {tamanosDisponibles.map(tam => (
-                  <div key={tam} className="bg-white p-2 rounded-lg border text-center">
-                    <label className="text-[10px] font-bold text-slate-600 block uppercase">{tam}</label>
-                    <input 
-                      type="number" 
-                      min="0" 
-                      value={tamanosPz[tam] || 0} 
-                      onChange={e => handleTamanoPzChange(tam, Number(e.target.value))}
-                      className="w-full border rounded p-1 text-slate-900 font-black text-center text-xs bg-slate-50"
-                    />
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div className="bg-slate-50 p-4 rounded-xl border space-y-3">
-            <div className="font-bold text-slate-800 flex items-center gap-1.5 text-xs">
-              <Layers className="w-3.5 h-3.5 text-emerald-600" /> Registro de Múltiples Defectos y Calidades
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-end">
               <div>
-                <label className="text-[10px] text-slate-500 block mb-1">Clasificación</label>
-                <select 
-                  value={nuevoDefecto.clasificacion} 
-                  onChange={e => {
-                    const clas = e.target.value;
-                    const listaDef = DEFECTOS_POR_CLASIFICACION[clas] || DEFECTOS_POR_CLASIFICACION['Segunda'];
-                    setNuevoDefecto({
-                      clasificacion: clas,
-                      tipo: listaDef[0],
-                      tipoPersonalizado: '',
-                      piezas: 1
-                    });
-                  }} 
-                  className="w-full border p-2 rounded-lg bg-white font-bold text-xs"
-                >
-                  <option value="Primera">Primera</option>
-                  <option value="Segunda">Segunda</option>
-                  <option value="Rezaga">Rezaga</option>
-                </select>
+                <label className="text-slate-600 block mb-1 text-xs font-bold text-cyan-800 flex items-center gap-1">
+                  <Thermometer className="w-3.5 h-3.5 text-cyan-600" /> Temp (°C)
+                </label>
+                <input type="number" step="0.1" name="temperatura" value={formInsp.temperatura} onChange={handleInspChange} required placeholder="Ej. 11.5" className="w-full border p-2 rounded-xl bg-cyan-50 font-black text-cyan-900 text-xs" />
               </div>
-              
-              <div className="sm:col-span-2 space-y-1">
-                <label className="text-[10px] text-slate-500 block mb-1">Descripción / Defecto</label>
-                <select 
-                  value={nuevoDefecto.tipo} 
-                  onChange={e => setNuevoDefecto(prev => ({ ...prev, tipo: e.target.value }))} 
-                  className="w-full border p-2 rounded-lg bg-white font-bold text-xs"
-                >
-                  {(DEFECTOS_POR_CLASIFICACION[nuevoDefecto.clasificacion] || DEFECTOS_POR_CLASIFICACION['Segunda']).map(def => (
-                    <option key={def} value={def}>{def}</option>
+              <div>
+                <label className="text-slate-600 block mb-1 text-xs font-bold text-slate-800">Peso ({formInsp.peso_unidad})</label>
+                <input type="number" step="0.01" name="peso" value={formInsp.peso} onChange={handleInspChange} required placeholder="Ej. 22.87" className="w-full border p-2 rounded-xl bg-white font-bold text-xs" />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="text-slate-600 block mb-1 text-xs">Número de Empacador (1 al 19)</label>
+                <select value={formInsp.empacador_num} onChange={handleEmpacadorChange} required className="w-full border p-2.5 rounded-xl bg-white font-bold text-xs">
+                  <option value="">-- Selecciona Empacador --</option>
+                  {Object.keys(CAT_EMPACADORES).map(num => (
+                    <option key={num} value={num}>Empacador #{num} - {CAT_EMPACADORES[Number(num)]}</option>
                   ))}
                 </select>
-                {nuevoDefecto.tipo === 'OTRO' && (
-                  <input 
-                    type="text" 
-                    placeholder="Escribe el defecto personalizado..." 
-                    value={nuevoDefecto.tipoPersonalizado} 
-                    onChange={e => setNuevoDefecto(prev => ({ ...prev, tipoPersonalizado: e.target.value }))} 
-                    className="w-full border p-1.5 rounded-lg bg-white text-xs font-bold mt-1 border-emerald-500" 
+              </div>
+              <div className="bg-emerald-50/50 p-3 rounded-xl border border-emerald-200 flex items-center justify-between">
+                <div>
+                  <span className="text-[10px] text-slate-500 block uppercase font-bold">Empacador Asignado:</span>
+                  <span className="font-black text-emerald-700 text-xs">{formInsp.empacador_nombre || 'N/D'}</span>
+                </div>
+                <div>
+                  <label className="text-slate-600 block mb-1 text-[10px]">¿Lleva Etiqueta?</label>
+                  <select value={formInsp.con_etiqueta ? "true" : "false"} onChange={e => setFormInsp({...formInsp, con_etiqueta: e.target.value === "true"})} className="border p-1.5 rounded-lg bg-white font-bold text-xs">
+                    <option value="true">C/E</option>
+                    <option value="false">S/E</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-slate-600 block mb-1 text-xs font-bold">Tipo de Empaque (Bolsa)</label>
+                <select
+                  name="tipo_bolsa_opcion"
+                  value={formInsp.tipo_bolsa_opcion}
+                  onChange={handleInspChange}
+                  className="w-full border p-2.5 rounded-xl bg-white font-bold text-xs"
+                >
+                  <option value="Con Bolsa (C/B)">Con Bolsa (C/B)</option>
+                  <option value="Sin Bolsa (S/B)">Sin Bolsa (S/B)</option>
+                  <option value="Variado">Variado (Especificar)</option>
+                </select>
+                {formInsp.tipo_bolsa_opcion === 'Variado' && (
+                  <input
+                    type="text"
+                    name="tipo_bolsa_detalle"
+                    placeholder="Ej. 10 con bolsa, 5 sin bolsa..."
+                    value={formInsp.tipo_bolsa_detalle}
+                    onChange={handleInspChange}
+                    className="w-full border p-2 rounded-xl bg-amber-50 font-bold text-xs border-amber-300 mt-1"
                   />
                 )}
               </div>
+            </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className="text-[10px] text-slate-500 block mb-1">Piezas (PZ)</label>
-                <div className="flex gap-2">
-                  <input 
-                    type="number" 
-                    min="1" 
-                    value={nuevoDefecto.piezas} 
-                    onChange={e => setNuevoDefecto(prev => ({ ...prev, piezas: Math.max(1, Number(e.target.value)) }))} 
-                    className="w-full border p-2 rounded-lg font-black text-xs text-center" 
-                  />
-                  <button type="button" onClick={agregarDefecto} className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-lg font-bold text-xs cursor-pointer">
-                    <Plus className="w-4 h-4" />
-                  </button>
+                <label className="text-slate-600 block mb-1 text-xs">Producto</label>
+                <select value={formInsp.producto} onChange={handleProductoChange} required className="w-full border p-2.5 rounded-xl bg-white font-bold text-xs">
+                  <option value="">-- Selecciona Producto --</option>
+                  {Object.keys(CATALOGO_PRODUCTOS).map(prod => (
+                    <option key={prod} value={prod}>{prod}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-slate-600 block mb-1 text-xs">Variedad</label>
+                <select value={formInsp.variedad} onChange={e => setFormInsp({...formInsp, variedad: e.target.value})} className="w-full border p-2.5 rounded-xl bg-white font-bold text-xs">
+                  {configActual.variedades.map(v => (
+                    <option key={v} value={v}>{v}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-slate-600 block mb-1 text-xs">Marca de Empaque</label>
+                <select value={formInsp.empaque} onChange={e => setFormInsp({...formInsp, empaque: e.target.value})} className="w-full border p-2.5 rounded-xl bg-white font-bold text-xs">
+                  {configActual.empaques.map(emp => (
+                    <option key={emp} value={emp}>{emp}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 p-3 rounded-xl border">
+              <div>
+                <label className="text-slate-700 block mb-1 text-xs font-bold">Etapa</label>
+                <select value={formInsp.etapaSeleccionada} onChange={handleEtapaChange} className="w-full border p-2.5 rounded-xl bg-white font-bold text-xs">
+                  {configActual.etapas.map(et => (
+                    <option key={et.nombre} value={et.nombre}>{et.nombre}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-slate-700 block mb-1 text-xs font-bold">Cuadro</label>
+                <select value={formInsp.cuadroSeleccionado} onChange={e => setFormInsp({...formInsp, cuadroSeleccionado: e.target.value})} className="w-full border p-2.5 rounded-xl bg-white font-bold text-xs">
+                  {etapaActualObj.cuadros.map(cuadro => (
+                    <option key={cuadro} value={cuadro}>Cuadro: {cuadro}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-slate-700 block mb-1 text-xs font-bold">Calidad Global</label>
+                <select name="calidad_global" value={formInsp.calidad_global} onChange={handleInspChange} className="w-full border p-2.5 rounded-xl bg-white font-bold text-xs text-emerald-800">
+                  <option value="Primera (Limpia)">Primera (Limpia)</option>
+                  <option value="Primera con defectos menores">Primera con defectos menores</option>
+                  <option value="Segunda">Segunda</option>
+                  <option value="Rechazo">Rechazo</option>
+                </select>
+              </div>
+            </div>
+
+            {formInsp.producto && (
+              <div className="bg-slate-50 p-3 rounded-xl border space-y-2">
+                <div className="font-bold text-slate-800 flex items-center gap-1.5 text-xs">
+                  <Maximize2 className="w-3.5 h-3.5 text-emerald-600" /> Desglose de Tamaños / Calibres (PZ)
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                  {tamanosDisponibles.map(tam => (
+                    <div key={tam} className="bg-white p-2 rounded-lg border text-center">
+                      <label className="text-[10px] font-bold text-slate-600 block uppercase">{tam}</label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={tamanosPz[tam] || 0}
+                        onChange={e => handleTamanoPzChange(tam, Number(e.target.value))}
+                        className="w-full border rounded p-1 text-slate-900 font-black text-center text-xs bg-slate-50"
+                      />
+                    </div>
+                  ))}
                 </div>
               </div>
-            </div>
-
-            {defectosLista.length > 0 && (
-              <div className="space-y-1.5 pt-2">
-                {defectosLista.map((def, idx) => (
-                  <div key={idx} className="flex justify-between items-center bg-white p-2 rounded-lg border text-xs">
-                    <div className="flex items-center gap-2">
-                      <span className={`px-2 py-0.5 rounded font-bold text-[10px] ${
-                        def.clasificacion === 'Primera' ? 'bg-emerald-100 text-emerald-800' : 
-                        def.clasificacion === 'Segunda' ? 'bg-amber-100 text-amber-800' : 'bg-red-100 text-red-800'
-                      }`}>
-                        {def.clasificacion}
-                      </span>
-                      <span className="font-bold text-slate-800">{def.tipo}</span>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <span className="font-black text-slate-700">{def.piezas} pz</span>
-                      <button type="button" onClick={() => eliminarDefecto(idx)} className="text-red-500 hover:text-red-700">
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
             )}
-          </div>
 
-          <div className="grid grid-cols-5 gap-2 bg-slate-50 p-3 rounded-xl border text-center">
-            <div>
-              <label className="text-slate-500 block mb-1 text-[10px] font-bold">Total Muestras</label>
-              <input type="number" value={formInsp.total_muestras} readOnly className="w-full border p-2 rounded-xl bg-slate-100 font-black text-slate-800 text-xs text-center cursor-not-allowed" />
-            </div>
-            <div>
-              <label className="text-cyan-700 block mb-1 text-[10px] font-bold">% General</label>
-              <input type="text" disabled value={`${formInsp.porcentaje_general}%`} className="w-full border p-2 rounded-xl bg-cyan-50 font-black text-cyan-900 text-xs text-center cursor-not-allowed" />
-            </div>
-            <div>
-              <label className="text-emerald-700 block mb-1 text-[10px] font-bold">% Primera</label>
-              <input type="text" disabled value={`${formInsp.porcentaje_primera}%`} className="w-full border p-2 rounded-xl bg-emerald-50 font-black text-emerald-800 text-xs text-center cursor-not-allowed" />
-            </div>
-            <div>
-              <label className="text-amber-700 block mb-1 text-[10px] font-bold">% Segunda</label>
-              <input type="text" disabled value={`${formInsp.porcentaje_segunda}%`} className="w-full border p-2 rounded-xl bg-amber-50 font-black text-amber-800 text-xs text-center cursor-not-allowed" />
-            </div>
-            <div>
-              <label className="text-red-700 block mb-1 text-[10px] font-bold">% Rezaga</label>
-              <input type="text" disabled value={`${formInsp.porcentaje_rezaga}%`} className="w-full border p-2 rounded-xl bg-red-50 font-black text-red-800 text-xs text-center cursor-not-allowed" />
-            </div>
-          </div>
+            <div className="bg-slate-50 p-4 rounded-xl border space-y-3">
+              <div className="font-bold text-slate-800 flex items-center gap-1.5 text-xs">
+                <Layers className="w-3.5 h-3.5 text-emerald-600" /> Registro de Múltiples Defectos y Calidades
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-end">
+                <div>
+                  <label className="text-[10px] text-slate-500 block mb-1">Clasificación</label>
+                  <select
+                    value={nuevoDefecto.clasificacion}
+                    onChange={e => {
+                      const clas = e.target.value;
+                      const listaDef = DEFECTOS_POR_CLASIFICACION[clas] || DEFECTOS_POR_CLASIFICACION['Segunda'];
+                      setNuevoDefecto({
+                        clasificacion: clas,
+                        tipo: listaDef[0],
+                        tipoPersonalizado: '',
+                        piezas: 1
+                      });
+                    }}
+                    className="w-full border p-2 rounded-lg bg-white font-bold text-xs"
+                  >
+                    <option value="Primera">Primera</option>
+                    <option value="Segunda">Segunda</option>
+                    <option value="Rezaga">Rezaga</option>
+                  </select>
+                </div>
 
-          <div className="flex justify-end pt-2">
-            <button type="submit" className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs cursor-pointer shadow">
-              Registrar Inspección
-            </button>
-          </div>
-        </form>
+                <div className="sm:col-span-2 space-y-1">
+                  <label className="text-[10px] text-slate-500 block mb-1">Descripción / Defecto</label>
+                  <select
+                    value={nuevoDefecto.tipo}
+                    onChange={e => setNuevoDefecto(prev => ({ ...prev, tipo: e.target.value }))}
+                    className="w-full border p-2 rounded-lg bg-white font-bold text-xs"
+                  >
+                    {(DEFECTOS_POR_CLASIFICACION[nuevoDefecto.clasificacion] || DEFECTOS_POR_CLASIFICACION['Segunda']).map(def => (
+                      <option key={def} value={def}>{def}</option>
+                    ))}
+                  </select>
+                  {nuevoDefecto.tipo === 'OTRO' && (
+                    <input
+                      type="text"
+                      placeholder="Escribe el defecto personalizado..."
+                      value={nuevoDefecto.tipoPersonalizado}
+                      onChange={e => setNuevoDefecto(prev => ({ ...prev, tipoPersonalizado: e.target.value }))}
+                      className="w-full border p-1.5 rounded-lg bg-white text-xs font-bold mt-1 border-emerald-500"
+                    />
+                  )}
+                </div>
+
+                <div>
+                  <label className="text-[10px] text-slate-500 block mb-1">Piezas (PZ)</label>
+                  <div className="flex gap-2">
+                    <input
+                      type="number"
+                      min="1"
+                      value={nuevoDefecto.piezas}
+                      onChange={e => setNuevoDefecto(prev => ({ ...prev, piezas: Math.max(1, Number(e.target.value)) }))}
+                      className="w-full border p-2 rounded-lg font-black text-xs text-center"
+                    />
+                    <button type="button" onClick={agregarDefecto} className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-lg font-bold text-xs cursor-pointer">
+                      <Plus className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {defectosLista.length > 0 && (
+                <div className="space-y-1.5 pt-2">
+                  {defectosLista.map((def, idx) => (
+                    <div key={idx} className="flex justify-between items-center bg-white p-2 rounded-lg border text-xs">
+                      <div className="flex items-center gap-2">
+                        <span className={`px-2 py-0.5 rounded font-bold text-[10px] ${
+                          def.clasificacion === 'Primera' ? 'bg-emerald-100 text-emerald-800' :
+                          def.clasificacion === 'Segunda' ? 'bg-amber-100 text-amber-800' : 'bg-red-100 text-red-800'
+                        }`}>
+                          {def.clasificacion}
+                        </span>
+                        <span className="font-bold text-slate-800">{def.tipo}</span>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="font-black text-slate-700">{def.piezas} pz</span>
+                        <button type="button" onClick={() => eliminarDefecto(idx)} className="text-red-500 hover:text-red-700">
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-5 gap-2 bg-slate-50 p-3 rounded-xl border text-center">
+              <div>
+                <label className="text-slate-500 block mb-1 text-[10px] font-bold">Total Muestras</label>
+                <input type="number" value={formInsp.total_muestras} readOnly className="w-full border p-2 rounded-xl bg-slate-100 font-black text-slate-800 text-xs text-center cursor-not-allowed" />
+              </div>
+              <div>
+                <label className="text-cyan-700 block mb-1 text-[10px] font-bold">% General</label>
+                <input type="text" disabled value={`${formInsp.porcentaje_general}%`} className="w-full border p-2 rounded-xl bg-cyan-50 font-black text-cyan-900 text-xs text-center cursor-not-allowed" />
+              </div>
+              <div>
+                <label className="text-emerald-700 block mb-1 text-[10px] font-bold">% Primera</label>
+                <input type="text" disabled value={`${formInsp.porcentaje_primera}%`} className="w-full border p-2 rounded-xl bg-emerald-50 font-black text-emerald-800 text-xs text-center cursor-not-allowed" />
+              </div>
+              <div>
+                <label className="text-amber-700 block mb-1 text-[10px] font-bold">% Segunda</label>
+                <input type="text" disabled value={`${formInsp.porcentaje_segunda}%`} className="w-full border p-2 rounded-xl bg-amber-50 font-black text-amber-800 text-xs text-center cursor-not-allowed" />
+              </div>
+              <div>
+                <label className="text-red-700 block mb-1 text-[10px] font-bold">% Rezaga</label>
+                <input type="text" disabled value={`${formInsp.porcentaje_rezaga}%`} className="w-full border p-2 rounded-xl bg-red-50 font-black text-red-800 text-xs text-center cursor-not-allowed" />
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-2">
+              <button type="submit" className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs cursor-pointer shadow">
+                Registrar Inspección
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-4">
+          <h3 className="font-black text-xs text-slate-800 uppercase tracking-wider">Mis Registros Guardados ({nombreInspectoraActual})</h3>
+
+          {loading ? (
+            <div className="text-center py-6 text-xs text-slate-400">Cargando tus registros...</div>
+          ) : misRegistros.length === 0 ? (
+            <div className="text-center py-6 text-xs text-slate-400">No tienes registros guardados todavía.</div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-[11px] text-left">
+                <thead className="bg-slate-100 text-slate-700 font-bold border-b">
+                  <tr>
+                    <th className="p-2.5">ID</th>
+                    <th className="p-2.5">Fecha / Hora</th>
+                    <th className="p-2.5">Temp / Peso</th>
+                    <th className="p-2.5">Empacador</th>
+                    <th className="p-2.5">Producto / Bolsa</th>
+                    <th className="p-2.5">Cuadro</th>
+                    <th className="p-2.5">Calidad Global</th>
+                    <th className="p-2.5">Desglose de Tamaños</th>
+                    <th className="p-2.5">Daños Registrados</th>
+                    <th className="p-2.5">% Gen / 1ª / 2ª / Rez</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {misRegistros.map(insp => {
+                    const tempFinal = insp.temperatura ?? insp.temperatura_c ?? insp.temp;
+                    const tempValida = (tempFinal !== undefined && tempFinal !== null && tempFinal !== '' && !isNaN(Number(tempFinal)))
+                      ? `${Number(tempFinal).toFixed(1)} °C`
+                      : 'N/D';
+
+                    const tamanoMostrar = (insp.tamano_resumen && insp.tamano_resumen !== 'Sin desglose' && insp.tamano_resumen !== 'N/D')
+                      ? insp.tamano_resumen
+                      : `Total: ${insp.total_muestras} pz`;
+
+                    const pGen = insp.porcentaje_general !== undefined ? insp.porcentaje_general : 100;
+                    const p1 = insp.porcentaje_primera !== undefined ? insp.porcentaje_primera : 0;
+                    const p2 = insp.porcentaje_segunda !== undefined ? insp.porcentaje_segunda : 0;
+                    const pRez = insp.porcentaje_rezaga !== undefined ? insp.porcentaje_rezaga : 0;
+                    const calidadMostrar = insp.calidad_global || insp.calidad || 'Primera (Limpia)';
+                    const bolsaMostrar = insp.tipo_bolsa || 'S/B';
+
+                    return (
+                      <tr key={insp.id} className="border-b hover:bg-slate-50">
+                        <td className="p-2.5 font-bold">#{insp.id}</td>
+                        <td className="p-2.5">{insp.fecha?.split('T')[0]} ({insp.hora})</td>
+                        <td className="p-2.5">
+                          <span className="font-black text-cyan-700 block">{tempValida}</span>
+                          <span className="font-semibold text-slate-600 text-[10px]">{insp.peso ?? 0} {insp.peso_unidad || 'lb'}</span>
+                        </td>
+                        <td className="p-2.5 font-bold text-emerald-700">#{insp.empacador_num}</td>
+                        <td className="p-2.5">
+                          <span className="font-bold text-slate-800 block">{insp.producto}</span>
+                          <span className="text-slate-500 text-[10px]">{bolsaMostrar}</span>
+                        </td>
+                        <td className="p-2.5">{insp.cuadro}</td>
+                        <td className="p-2.5 font-bold text-emerald-800">{calidadMostrar}</td>
+                        <td className="p-2.5 font-black text-slate-800">{tamanoMostrar}</td>
+                        <td className="p-2.5 text-slate-700 font-medium max-w-[200px] truncate" title={insp.defecto}>
+                          {insp.defecto || 'Ninguno'}
+                        </td>
+                        <td className="p-2.5 font-bold">
+                          <span className="text-cyan-800">{pGen}%</span> / {' '}
+                          <span className="text-emerald-700">{p1}%</span> / {' '}
+                          <span className="text-amber-700">{p2}%</span> / {' '}
+                          <span className="text-red-700">{pRez}%</span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
       </div>
-
-      <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-4">
-        <h3 className="font-black text-xs text-slate-800 uppercase tracking-wider">Mis Registros Guardados ({nombreInspectoraActual})</h3>
-        
-        {loading ? (
-          <div className="text-center py-6 text-xs text-slate-400">Cargando tus registros...</div>
-        ) : misRegistros.length === 0 ? (
-          <div className="text-center py-6 text-xs text-slate-400">No tienes registros guardados todavía.</div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-[11px] text-left">
-              <thead className="bg-slate-100 text-slate-700 font-bold border-b">
-                <tr>
-                  <th className="p-2.5">ID</th>
-                  <th className="p-2.5">Fecha / Hora</th>
-                  <th className="p-2.5">Temp / Peso</th>
-                  <th className="p-2.5">Empacador</th>
-                  <th className="p-2.5">Producto / Bolsa</th>
-                  <th className="p-2.5">Cuadro</th>
-                  <th className="p-2.5">Calidad Global</th>
-                  <th className="p-2.5">Desglose de Tamaños</th>
-                  <th className="p-2.5">Daños Registrados</th>
-                  <th className="p-2.5">% Gen / 1ª / 2ª / Rez</th>
-                </tr>
-              </thead>
-              <tbody>
-                {misRegistros.map(insp => {
-                  const tempFinal = insp.temperatura ?? insp.temperatura_c ?? insp.temp;
-                  const tempValida = (tempFinal !== undefined && tempFinal !== null && tempFinal !== '' && !isNaN(Number(tempFinal))) 
-                    ? `${Number(tempFinal).toFixed(1)} °C` 
-                    : 'N/D';
-
-                  const tamanoMostrar = (insp.tamano_resumen && insp.tamano_resumen !== 'Sin desglose' && insp.tamano_resumen !== 'N/D') 
-                    ? insp.tamano_resumen 
-                    : `Total: ${insp.total_muestras} pz`;
-
-                  const pGen = insp.porcentaje_general !== undefined ? insp.porcentaje_general : 100;
-                  const p1 = insp.porcentaje_primera !== undefined ? insp.porcentaje_primera : 0;
-                  const p2 = insp.porcentaje_segunda !== undefined ? insp.porcentaje_segunda : 0;
-                  const pRez = insp.porcentaje_rezaga !== undefined ? insp.porcentaje_rezaga : 0;
-                  const calidadMostrar = insp.calidad_global || insp.calidad || 'Primera (Limpia)';
-                  const bolsaMostrar = insp.tipo_bolsa || 'S/B';
-
-                  return (
-                    <tr key={insp.id} className="border-b hover:bg-slate-50">
-                      <td className="p-2.5 font-bold">#{insp.id}</td>
-                      <td className="p-2.5">{insp.fecha?.split('T')[0]} ({insp.hora})</td>
-                      <td className="p-2.5">
-                        <span className="font-black text-cyan-700 block">{tempValida}</span>
-                        <span className="font-semibold text-slate-600 text-[10px]">{insp.peso ?? 0} {insp.peso_unidad || 'lb'}</span>
-                      </td>
-                      <td className="p-2.5 font-bold text-emerald-700">#{insp.empacador_num}</td>
-                      <td className="p-2.5">
-                        <span className="font-bold text-slate-800 block">{insp.producto}</span>
-                        <span className="text-slate-500 text-[10px]">{bolsaMostrar}</span>
-                      </td>
-                      <td className="p-2.5">{insp.cuadro}</td>
-                      <td className="p-2.5 font-bold text-emerald-800">{calidadMostrar}</td>
-                      <td className="p-2.5 font-black text-slate-800">{tamanoMostrar}</td>
-                      <td className="p-2.5 text-slate-700 font-medium max-w-[200px] truncate" title={insp.defecto}>
-                        {insp.defecto || 'Ninguno'}
-                      </td>
-                      <td className="p-2.5 font-bold">
-                        <span className="text-cyan-800">{pGen}%</span> / {' '}
-                        <span className="text-emerald-700">{p1}%</span> / {' '}
-                        <span className="text-amber-700">{p2}%</span> / {' '}
-                        <span className="text-red-700">{pRez}%</span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-    </div>
+    </GuardiaSesion>
   );
 }
